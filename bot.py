@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-import sys, os, json, ssl, socket, base64, hashlib, threading, time, uuid, traceback
+import sys, os, json, ssl, socket, base64, hashlib, threading, time, uuid, traceback, subprocess, re
 
 try:
     from Queue import Queue, Empty, Full
@@ -365,6 +365,385 @@ def drop_history(key):
 def ob_call(ws, action, params):
     ws.send_text(json.dumps({'action': action, 'params': params, 'echo': uuid.uuid4().hex}))
 
+# ---------------------------------------------------------------- computer use
+USE_DIR = [None]
+ECHO_WAIT = {}
+ECHO_LOCK = threading.Lock()
+
+TEXT_EXT = {'.py', '.txt', '.md', '.json', '.ini', '.cfg', '.csv', '.log', '.html', '.htm', '.js', '.css', '.xml', '.yaml', '.yml', '.c', '.cpp', '.h', '.hpp', '.java', '.sh', '.bat', '.ps1', '.sql', '.toml', '.conf', '.env'}
+BIN_EXT = {'.exe', '.dll', '.zip', '.rar', '.7z', '.tar', '.gz', '.msi', '.apk', '.jar', '.bin', '.so', '.sys', '.iso', '.img', '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.png', '.jpg', '.jpeg', '.gif', '.mp3', '.mp4'}
+
+CMD_ALLOW = {'echo', 'time', 'date', 'dir', 'cd', 'ver', 'vol', 'hostname', 'type', 'tree', 'whoami', 'tasklist', 'systeminfo', 'mkdir', 'md', 'ipconfig', 'ping', 'nslookup', 'findstr', 'more'}
+PS_ALLOW = {'get-date', 'get-childitem', 'get-content', 'get-process', 'get-location', 'write-output', 'test-path', 'measure-object', 'select-string', 'sort-object', 'ping', 'get-help', 'get-item'}
+
+DANGER_TOKENS = ['rm', 'del', 'erase', 'rmdir', 'rd', 'format', 'shutdown', 'logoff', 'restart', 'taskkill', 'tskill', 'reg', 'schtasks', 'wmic', 'attrib', 'cipher', 'diskpart', 'bcdedit', 'vssadmin', 'defrag', 'mshta', 'rundll32', 'regsvr32', 'python', 'py', 'java', 'javac', 'node', 'npm', 'pip', 'git', 'curl', 'wget', 'irm', 'iwr', 'iex', 'invoke-', 'download', 'upload', 'bitsadmin', 'certutil', 'msiexec', 'scp', 'ssh', 'ftp', 'ncat', 'telnet', 'tftp', 'start', 'call', 'cmd', 'powershell', 'pwsh', 'wscript', 'cscript', 'forfiles', 'makecab', 'expand', 'set-executionpolicy', 'executionpolicy', 'new-object', 'add-type', 'net.webclient', 'http', 'https', 'www.', '.exe', '.bat', '.cmd', '.ps1', '.vbs', '.psm1', '.sh', '.py', '.js', '.jar', '.msi', '.apk', '&&', '||', '|', '&', '>', '<', '^', ';', '`', '%', '..']
+
+def _resolve_echo(ev):
+    echo = ev.get('echo')
+    with ECHO_LOCK:
+        w = ECHO_WAIT.pop(echo, None)
+    if w is not None:
+        w[0].append(ev)
+        w[1].set()
+
+def ob_api(ws, action, params, timeout=12):
+    echo = uuid.uuid4().hex
+    w = ([], threading.Event())
+    with ECHO_LOCK:
+        ECHO_WAIT[echo] = w
+    try:
+        ws.send_text(json.dumps({'action': action, 'params': params, 'echo': echo}))
+        if not w[1].wait(timeout):
+            raise IOError('API超时: ' + action)
+        resp = w[0][0]
+        if resp.get('status') != 'ok' or resp.get('retcode', 1) != 0:
+            raise IOError('%s失败: retcode=%s' % (action, resp.get('retcode')))
+        return resp.get('data')
+    finally:
+        with ECHO_LOCK:
+            ECHO_WAIT.pop(echo, None)
+
+def jail_path(rel):
+    if not rel:
+        raise ValueError('空路径')
+    rel = rel.replace('/', os.sep).strip()
+    low = rel.lower()
+    if low.startswith(os.sep * 2):
+        raise ValueError('禁止UNC路径')
+    if '..' in low:
+        raise ValueError('禁止路径穿越')
+    if len(rel) >= 2 and rel[1] == ':':
+        raise ValueError('禁止绝对路径')
+    if os.sep * 2 in rel:
+        raise ValueError('禁止异常路径')
+    rel = rel.lstrip(os.sep)
+    full = os.path.realpath(os.path.join(USE_DIR[0], rel))
+    base = os.path.realpath(USE_DIR[0]).lower()
+    fl = full.lower()
+    if fl != base and not fl.startswith(base + os.sep):
+        raise ValueError('越界: 仅限use文件夹')
+    return full
+
+
+def guard_command(cmd, mode):
+    low = cmd.lower()
+    if not cmd.strip():
+        raise ValueError('空命令')
+    if '\\n' in cmd or '\\r' in cmd:
+        raise ValueError('禁止多行(套娃)')
+    for t in DANGER_TOKENS:
+        if t in low:
+            raise ValueError('禁止的指令成分: ' + t)
+    if re.search('[a-z]:[\\\\/]|\\\\\\\\', low):
+        raise ValueError('禁止绝对路径/UNC')
+    if mode == 'cmd':
+        first = cmd.strip().split(' ', 1)[0].strip('"').lower()
+        if first not in CMD_ALLOW:
+            raise ValueError('命令不在白名单: ' + first)
+    else:
+        first = cmd.strip().split(' ', 1)[0].strip('"').lower()
+        if first not in PS_ALLOW:
+            raise ValueError('PowerShell命令不在白名单: ' + first)
+    return cmd
+
+
+def run_shell(cmd, mode, timeout=15):
+    cmd = guard_command(cmd, mode)
+    if mode == 'cmd':
+        exe = ['cmd', '/c'] + cmd.split(' ')
+    else:
+        exe = ['powershell', '-NoProfile', '-NonInteractive', '-Command', cmd]
+    try:
+        p = subprocess.Popen(exe, cwd=USE_DIR[0], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             stdin=subprocess.PIPE, shell=False)
+    except Exception as e:
+        return u'启动失败: ' + str(e)[:200]
+    try:
+        out, _ = p.communicate(timeout=timeout)
+    except Exception:
+        try:
+            p.kill()
+            out, _ = p.communicate()
+        except Exception:
+            out = b''
+        return u'命令超时(%ds), 已终止' % timeout
+    if out is None:
+        out = b''
+    try:
+        txt = out.decode('utf-8')
+    except Exception:
+        txt = out.decode('gbk', 'replace')
+    txt = txt.strip()
+    if len(txt) > 4000:
+        txt = txt[:4000] + u'\n...(输出过长已截断)'
+    return txt if txt else u'(无输出, 退出码%d)' % p.returncode
+
+
+def resolve_at_target(ws, gid, who):
+    who = str(who).strip()
+    if who == 'all':
+        return 'all'
+    if who.isdigit():
+        return who
+    if who in (u'owner', u'群主'):
+        members = ob_api(ws, 'get_group_member_list', {'group_id': gid}, 12)
+        for m in members:
+            if m.get('role') == 'owner':
+                return str(m.get('user_id'))
+        raise IOError('群主不存在')
+    members = ob_api(ws, 'get_group_member_list', {'group_id': gid}, 12)
+    for m in members:
+        card = (m.get('card') or '') + (m.get('nickname') or '')
+        if who in card:
+            return str(m.get('user_id'))
+    raise IOError('找不到成员: ' + who)
+
+
+def tool_at(ws, gid, who, text, uid):
+    target = resolve_at_target(ws, gid, who)
+    msg = '[CQ:at,qq=%s]' % target
+    if text:
+        msg += ' ' + str(text)
+    msg += u' (是这个人叫我at的，可不是我自己at的)[CQ:at,qq=%s]' % uid
+    ob_call(ws, 'send_group_msg', {'group_id': gid, 'message': msg})
+    return u'已发送@消息 -> ' + str(target)
+
+
+def tool_write(rel, content):
+    full = jail_path(rel)
+    d = os.path.dirname(full)
+    if d and not os.path.isdir(d):
+        os.makedirs(d)
+    data = content if isinstance(content, str) else str(content)
+    if PY2 and isinstance(data, unicode):
+        data = data.encode('utf-8')
+    with open(full, 'wb') as f:
+        f.write(data if isinstance(data, str) else data.encode('utf-8'))
+    return u'已写入 %s (%d字节)' % (rel, len(content))
+
+
+def tool_read(rel):
+    full = jail_path(rel)
+    if not os.path.isfile(full):
+        raise IOError('文件不存在: ' + rel)
+    ext = os.path.splitext(full)[1].lower()
+    if ext in BIN_EXT:
+        return u'[二进制文件 %s, %d字节, 只读描述不运行]' % (rel, os.path.getsize(full))
+    with open(full, 'rb') as f:
+        raw = f.read(65536)
+    try:
+        txt = raw.decode('utf-8')
+    except Exception:
+        txt = raw.decode('gbk', 'replace')
+    if len(txt) > 8000:
+        txt = txt[:8000] + u'\n...(过长截断)'
+    return txt
+
+
+def tool_list():
+    names = []
+    for root, dirs, files in os.walk(USE_DIR[0]):
+        dirs[:] = [d for d in dirs if d not in ('__pycache__',)]
+        for fn in files:
+            p = os.path.join(root, fn)
+            rel = os.path.relpath(p, USE_DIR[0])
+            names.append('%s (%d B)' % (rel, os.path.getsize(p)))
+        if len(names) > 200:
+            break
+    return '\n'.join(names) if names else u'(use文件夹为空)'
+
+
+def exec_tool(ws, obj, ctx):
+    tool = obj.get('tool')
+    if tool == 'run_cmd':
+        return tool_at_guard(obj, 'cmd')
+    if tool == 'run_ps':
+        return tool_at_guard(obj, 'ps')
+    if tool == 'write_file':
+        return tool_write(obj.get('path', ''), obj.get('content', ''))
+    if tool == 'read_file':
+        return tool_read(obj.get('path', ''))
+    if tool == 'list_files':
+        return tool_list()
+    if tool == 'at':
+        gid = ctx.get('gid')
+        if not gid:
+            return u'错误: @功能仅支持群聊'
+        return tool_at(ws, gid, obj.get('who', ''), obj.get('text', ''), ctx.get('uid', 0))
+    if tool == 'reply':
+        return None
+    return u'未知工具: ' + str(tool)
+
+
+def tool_at_guard(obj, mode):
+    c = obj.get('cmd', '') or obj.get('command', '')
+    return run_shell(c, mode)
+
+
+TOOL_PROMPT = u'''你可以调用工具完成用户交给你的任务(computer use模式)。规则:
+- 你的全部文件权限仅限use文件夹内, 禁止越界, 禁止删除文件, 禁止运行任何代码/脚本文件(.py/.bat/.exe等一律禁止运行, 只能读)
+- 禁止联网下载/上传(irm/iwr/curl等一律禁止), 禁止执行危害系统的命令(rm/del/format等一律被拦截)
+- 需要调用工具时, 你的整条回复必须是单个JSON对象(不要加markdown代码块):
+  {"tool":"run_cmd","cmd":"echo hello"}   执行cmd白名单命令(echo/time/date/dir/cd/ver/hostname/type/tree/whoami/tasklist/systeminfo/mkdir/ipconfig/ping/nslookup/findstr/more)
+  {"tool":"run_ps","cmd":"Get-Date"}      执行PowerShell只读白名单命令(Get-Date/Get-ChildItem/Get-Content/Get-Process/ping等), 下载类(irm/iwr)会被拒绝
+  {"tool":"write_file","path":"a.txt","content":"..."}   在use文件夹内写文件
+  {"tool":"read_file","path":"a.txt"}     读use文件夹内文件
+  {"tool":"list_files"}                    列出use文件夹全部文件
+  {"tool":"at","who":"owner","text":"!"}   群里@某人(owner=群主/qq号/昵称), 发出后自动附注(是这个人叫我at的，可不是我自己at的)并@下命令的人
+  {"tool":"reply","text":"..."}           直接回复
+- 不需要工具时, 直接用纯文本回复, 不要输出JSON。
+- 工具结果会以tool_result返回给你, 然后你可以继续调用工具或给出最终回答。
+'''
+
+def call_ai_text(key, text, raw, is_group, uid=0, gid=0, extra_user=None):
+    aicfg = RUNTIME['aicfg']
+    hist = get_history(key)
+    sysmsg = {u'role': u'system',
+              u'content': u'你是一个QQ聊天里的AI助手。回答简洁、有用,默认用中文。' + (u'当前在QQ群聊中。' if is_group else u'当前是私聊。') + u'\n' + TOOL_PROMPT}
+    msgs = [sysmsg] + hist[-6:]
+    if extra_user is not None:
+        msgs.append({u'role': u'user', u'content': extra_user})
+    else:
+        msgs.append({u'role': u'user', u'content': text[:4000]})
+    url = aicfg['base_url'].rstrip('/') + '/chat/completions'
+    final = None
+    for _turn in range(6):
+        r = http_json(url, aicfg.get('api_key', ''), {
+            'model': aicfg['model'],
+            'messages': msgs,
+            'max_tokens': 1024,
+            'temperature': 0.7,
+            'stream': False,
+        }, 90)
+        content = r['choices'][0]['message']['content'].strip()
+        obj = _parse_tool_json(content)
+        if obj is None:
+            final = content
+            break
+        tool = obj.get('tool')
+        if tool == 'reply':
+            final = str(obj.get('text', ''))
+            break
+        try:
+            result = exec_tool(RUNTIME.get('ws'), obj, {'uid': uid, 'gid': gid})
+            if result is None:
+                result = u'(完成)'
+        except Exception as e:
+            result = u'工具执行失败: ' + str(e)[:300]
+        msgs.append({u'role': u'assistant', u'content': content[:2000]})
+        msgs.append({u'role': u'user', u'content': u'tool_result: ' + str(result)[:4000]})
+    if final is None:
+        final = u'(工具循环达到上限, 已停止)'
+    return final.strip()[:3000]
+
+
+def _parse_tool_json(content):
+    c = content.strip()
+    if c.startswith('```'):
+        c = c.strip('`')
+        if c.lower().startswith('json'):
+            c = c[4:]
+        c = c.strip()
+    try:
+        obj = json.loads(c)
+        if isinstance(obj, dict) and 'tool' in obj:
+            return obj
+    except Exception:
+        pass
+    i = c.find('{')
+    j = c.rfind('}')
+    if i >= 0 and j > i:
+        try:
+            obj = json.loads(c[i:j + 1])
+            if isinstance(obj, dict) and 'tool' in obj:
+                return obj
+        except Exception:
+            pass
+    return None
+
+
+def handle_file_upload(ws, ev):
+    nt = ev.get('notice_type', '')
+    fileinfo = ev.get('file') or {}
+    fid = fileinfo.get('id') or ev.get('file_id')
+    fname = fileinfo.get('name') or ev.get('file_name') or 'file'
+    fsize = fileinfo.get('size') or ev.get('file_size') or 0
+    gid = ev.get('group_id')
+    uid = ev.get('user_id')
+    if nt == 'group_upload':
+        chat_log(u'群文件', str(uid), gid, fname)
+    else:
+        chat_log(u'私聊文件', str(uid), uid, fname)
+    if not fid:
+        _file_reply(ws, gid, uid, u'收到文件 %s 但拿不到文件ID, 无法分析' % fname)
+        return
+    try:
+        data = ob_api(ws, 'get_file', {'file_id': fid}, 20)
+    except Exception as e:
+        _file_reply(ws, gid, uid, u'收到文件 %s, 获取内容失败: %s' % (fname, str(e)[:120]))
+        return
+    path = None
+    if isinstance(data, dict):
+        path = data.get('file') or data.get('file_path') or data.get('local_path')
+    elif isinstance(data, str):
+        path = data
+    raw = None
+    if path and os.path.isfile(path):
+        try:
+            if os.path.getsize(path) <= 10 * 1024 * 1024:
+                with open(path, 'rb') as f:
+                    raw = f.read()
+        except Exception:
+            raw = None
+    if raw is None:
+        _file_reply(ws, gid, uid, u'收到文件 %s (%s), 内容无法读取, 不做分析' % (fname, _fmt_size(fsize)))
+        return
+    try:
+        updir = os.path.join(USE_DIR[0], 'uploads')
+        if not os.path.isdir(updir):
+            os.makedirs(updir)
+        safe = str(abs(hash(fname)) % 10 ** 8) + '_' + os.path.basename(fname)
+        with open(os.path.join(updir, safe), 'wb') as f:
+            f.write(raw)
+    except Exception:
+        pass
+    ext = os.path.splitext(fname)[1].lower()
+    if ext in BIN_EXT or ext not in TEXT_EXT:
+        _file_reply(ws, gid, uid, u'收到文件 %s (%s, %s)\n这是二进制/非文本文件, 按规定只看不运行, 不执行任何内容。' % (fname, ext or '无扩展名', _fmt_size(fsize)))
+        return
+    try:
+        txt = raw.decode('utf-8')
+    except Exception:
+        txt = raw.decode('gbk', 'replace')
+    if len(txt) > 8000:
+        txt = txt[:8000] + u'\n...(文件过长, 已截断)'
+    key = ('g_%s' % gid) if gid else ('p_%s' % uid)
+    prompt = u'有人在聊天中发来了文件 %s (%s, %s)。内容如下。请分析这个文件里是什么内容(说明用途/结构/是否有可疑之处), 只分析, 绝对不运行:\n\n%s' % (fname, ext, _fmt_size(fsize), txt)
+    try:
+        reply = call_ai_text(key, prompt, None, bool(gid), uid=uid, gid=gid)
+    except Exception as e:
+        reply = u'文件分析失败: ' + str(e)[:200]
+    _file_reply(ws, gid, uid, u'[文件分析] %s\n%s' % (fname, reply))
+
+
+def _fmt_size(n):
+    try:
+        n = int(n)
+    except Exception:
+        return '?'
+    if n >= 1024 * 1024:
+        return '%.1fMB' % (n / 1048576.0)
+    if n >= 1024:
+        return '%.1fKB' % (n / 1024.0)
+    return '%dB' % n
+
+
+def _file_reply(ws, gid, uid, text):
+    if gid:
+        ob_call(ws, 'send_group_msg', {'group_id': gid, 'message': text[:3000]})
+    else:
+        ob_call(ws, 'send_private_msg', {'user_id': uid, 'message': text[:3000]})
+
 CMD_MENU = (u'---Python AI Menu---\n'
             u'/help 获取帮助\n'
             u'/new 新对话\n'
@@ -407,6 +786,15 @@ def handle_event(ws, ev):
     if sid:
         SELF_ID[0] = sid
     pt = ev.get('post_type')
+    if pt == 'notice':
+        nt = ev.get('notice_type', '')
+        if nt in ('group_upload', 'offline_file', 'group_increase'):
+            if nt in ('group_upload', 'offline_file'):
+                try:
+                    handle_file_upload(ws, ev)
+                except Exception:
+                    out(u'[!] 文件处理错误: %s' % traceback.format_exc().splitlines()[-1])
+        return
     if pt == 'meta_event':
         st = ev.get('meta_event_type', ev.get('sub_type', ''))
         if st == 'lifecycle':
@@ -429,8 +817,9 @@ def handle_event(ws, ev):
             return
         key = 'p_%s' % uid
         push_history(key, 'user', text)
+        RUNTIME['ws'] = ws
         try:
-            reply = call_ai_text(key, text, raw, False)
+            reply = call_ai_text(key, text, raw, False, uid=uid, gid=0)
         except Exception as e:
             out(u'[!] AI调用失败: %s' % str(e)[:300])
             reply = u'AI调用失败,请稍后再试'
@@ -454,8 +843,9 @@ def handle_event(ws, ev):
             return
         key = 'g_%s' % gid
         push_history(key, 'user', u'%s: %s' % (nick, text))
+        RUNTIME['ws'] = ws
         try:
-            reply = call_ai_text(key, text, raw, True)
+            reply = call_ai_text(key, text, raw, True, uid=uid, gid=gid)
         except Exception as e:
             out(u'[!] AI调用失败: %s' % str(e)[:300])
             reply = u'AI调用失败,请稍后再试'
@@ -464,23 +854,7 @@ def handle_event(ws, ev):
         out(u'  >> 回复群%s %s(%s): %s' % (gid, nick, uid, reply.replace('\n', ' ')[:120]))
         ob_call(ws, 'send_group_msg', {'group_id': gid, 'message': reply})
 
-def call_ai_text(key, text, raw, is_group):
-    aicfg = RUNTIME['aicfg']
-    hist = get_history(key)
-    sysmsg = {u'role': u'system',
-              u'content': u'你是一个QQ聊天里的AI助手。回答简洁、有用,默认用中文。' + (u'当前在QQ群聊中。' if is_group else u'当前是私聊。')}
-    msgs = [sysmsg] + hist[-10:]
-    url = aicfg['base_url'].rstrip('/') + '/chat/completions'
-    r = http_json(url, aicfg.get('api_key', ''), {
-        'model': aicfg['model'],
-        'messages': msgs,
-        'max_tokens': 1024,
-        'temperature': 0.7,
-        'stream': False,
-    }, 90)
-    return r['choices'][0]['message']['content'].strip()
-
-RUNTIME = {'aicfg': None, 'evq': None, 'reader_alive': [False]}
+RUNTIME = {'aicfg': None, 'evq': None, 'reader_alive': [False], 'ws': None}
 
 def reader_thread(ws):
     try:
@@ -503,6 +877,9 @@ def reader_thread(ws):
             try:
                 ev = json.loads(txt)
             except Exception:
+                continue
+            if 'post_type' not in ev and 'echo' in ev:
+                _resolve_echo(ev)
                 continue
             q = RUNTIME['evq']
             try:
@@ -566,6 +943,14 @@ def run_bridge(aicfg, obcfg):
 
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
+    use = os.path.join(here, 'use')
+    if not os.path.isdir(use):
+        os.makedirs(use)
+    up = os.path.join(use, 'uploads')
+    if not os.path.isdir(up):
+        os.makedirs(up)
+    USE_DIR[0] = os.path.realpath(use)
+    out(u'[computer use] 工作区: %s' % USE_DIR[0])
     ai_path = os.path.join(here, 'aimodel.cfg')
     ob_path = os.path.join(here, 'onebot.cfg')
     out(u'==============================================')

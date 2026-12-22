@@ -157,6 +157,30 @@ token=your-token
 
 ---
 
+## 🖥️ Computer Use 模式
+
+启动后自动在程序目录创建 `use/` 文件夹——这是机器人的**全部操作权限边界**。直接在聊天里使唤它干活：
+
+| 你说 | 它做 |
+|---|---|
+| "@一下群主" | 调 OneBot API 找到群主 → @群主 → 自动附注"(是这个人叫我at的，可不是我自己at的)"并@你 |
+| "写个 a.txt 内容是 hello" | 在 `use/` 里创建文件并写入 |
+| "运行 echo hi" | 执行白名单内的无害命令并回传输出 |
+| "看看 dir 列表" | 执行 `dir` 并总结 |
+
+**安全围栏（全部硬编码拦截，不靠模型自觉）：**
+
+- 📁 文件读写**仅限** `use/` 文件夹内，`..` 穿越、绝对路径、UNC 路径一律拒绝
+- 🚫 删除类命令（`rm` / `del` / `format` / `rd` 等）永久禁止
+- 🚫 禁止运行任何代码/脚本文件（`.py` / `.exe` / `.bat` 只能读内容，不能执行）
+- 🚫 套娃命令（管道 `|`、链式 `&`、重定向 `>`、环境变量 `%VAR%`）一律拒绝
+- 🚫 联网下载类命令（`irm` / `iwr` / `curl` / `wget` / `Invoke-WebRequest` 等）一律拒绝，PowerShell 只放行只读白名单
+- 📄 有人甩文件进来（.py / .txt 等）→ 自动拉取内容**只分析不运行**；二进制文件只报类型和大小
+
+命令白名单（cmd）：`echo` `time` `date` `dir` `cd` `ver` `vol` `hostname` `type` `tree` `whoami` `tasklist` `systeminfo` `mkdir` `ipconfig` `ping` `nslookup` `findstr` `more`
+
+---
+
 ## ❓ FAQ
 
 **Q: Token 可以留空吗？**
