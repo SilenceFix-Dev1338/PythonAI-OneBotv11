@@ -6,7 +6,6 @@
 ![Dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen)
 ![Platform](https://img.shields.io/badge/platform-Windows%20Server%202012%20R2%2B-lightgrey)
 ![Memory](https://img.shields.io/badge/RAM-~40MB-success)
-![License](https://img.shields.io/badge/license-MIT-orange)
 
 **零依赖 · 单文件 · 低内存 · 双击即用。** 不装 pip 包，不配环境变量，一个 `bot.py` 走天下。
 
@@ -197,6 +196,4 @@ A: 当前为整段回复。QQ 单条消息有长度限制，超长回复自动�
 
 ---
 
-## 📄 License
 
-[MIT](LICENSE)
