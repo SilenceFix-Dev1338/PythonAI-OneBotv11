@@ -380,7 +380,7 @@ def ping_model(aicfg):
 def handle_command(ws, mt, chat_id, text, nick):
     cmd = text.split(' ', 1)[0].strip().lower()
     key = ('p_%s' if mt == 'private' else 'g_%s') % chat_id
-    if cmd == '/help':
+    if cmd in ('/help', '/', '/?', 'help', '/menu', 'menu', u'帮助', u'菜单', u'/帮助', u'/菜单', u'菜单呢', u'指令'):
         reply = CMD_MENU
     elif cmd == '/new':
         drop_history(key)
