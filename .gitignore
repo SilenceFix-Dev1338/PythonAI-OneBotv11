@@ -1,0 +1,16 @@
+# 含密钥的本地配置, 绝不入库
+aimodel.cfg
+onebot.cfg
+
+# 聊天记录
+chatlog.txt
+chatlog.txt.old
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# 系统
+Thumbs.db
+desktop.ini
