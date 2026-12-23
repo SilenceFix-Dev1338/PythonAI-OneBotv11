@@ -27,7 +27,37 @@
 
 ## 🚀 快速开始
 
-### 1. 准备一个 OneBot V11 协议端
+### 1. 拉取代码
+
+**国外：**
+
+```bash
+git clone https://github.com/SilenceFix-Dev1338/PythonAI-OneBotv11.git
+cd PythonAI-OneBotv11
+```
+
+或 wget / curl 直接拉压缩包：
+
+```bash
+wget https://github.com/SilenceFix-Dev1338/PythonAI-OneBotv11/archive/refs/heads/main.tar.gz -O bot.tar.gz
+tar xzf bot.tar.gz && cd PythonAI-OneBotv11-main
+```
+
+**国内（直连慢/失败时走代理）：**
+
+```bash
+git clone https://v4.gh-proxy.org/https://github.com/SilenceFix-Dev1338/PythonAI-OneBotv11.git
+cd PythonAI-OneBotv11
+```
+
+或：
+
+```bash
+wget https://v4.gh-proxy.org/https://github.com/SilenceFix-Dev1338/PythonAI-OneBotv11/archive/refs/heads/main.tar.gz -O bot.tar.gz
+tar xzf bot.tar.gz && cd PythonAI-OneBotv11-main
+```
+
+### 2. 准备一个 OneBot V11 协议端
 
 任意支持 OneBot V11 正向 WebSocket 的 QQ 协议端均可，例如：
 
@@ -39,7 +69,7 @@
 
 在协议端面板中**添加一个 WebSocket 服务端**（正向 WS），记住地址、端口和 Token。
 
-### 2. 运行（OneBot 协议端模式）
+### 3. 运行（OneBot 协议端模式）
 
 双击 `启动OneBot.bat`（或手动执行 `python bot.py`），跟随向导：
 
