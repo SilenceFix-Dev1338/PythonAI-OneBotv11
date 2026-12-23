@@ -940,6 +940,23 @@ def panel_line(line):
 
 def panel_handle_cmd(conn, obj):
     cmd = obj.get('cmd')
+    if cmd == 'targets':
+        kind = obj.get('kind', 'private')
+        items = []
+        err = ''
+        ws = RUNTIME.get('ws')
+        if RUNTIME.get('connected') and ws is not None:
+            try:
+                if kind == 'group':
+                    data = ob_api(ws, 'get_group_list', {}, 8) or []
+                    items = [{'id': str(g.get('group_id', '')), 'name': g.get('group_name', '')} for g in data]
+                else:
+                    data = ob_api(ws, 'get_friend_list', {}, 8) or []
+                    items = [{'id': str(f.get('user_id', '')), 'name': f.get('remark') or f.get('nickname') or ''} for f in data]
+            except Exception as e:
+                err = str(e)[:120]
+        _panel_send(conn, {'type': 'targets', 'kind': kind, 'items': items, 'error': err})
+        return
     if cmd != 'send':
         return
     tt = obj.get('target_type', 'private')
