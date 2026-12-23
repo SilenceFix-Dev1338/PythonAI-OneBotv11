@@ -39,7 +39,7 @@
 
 在协议端面板中**添加一个 WebSocket 服务端**（正向 WS），记住地址、端口和 Token。
 
-### 2. 运行
+### 2. 运行（OneBot 协议端模式）
 
 双击 `启动.bat`（或手动执行 `python bot.py`），跟随向导：
 
@@ -70,6 +70,21 @@ OneBotV11协议连接成功!
 ```
 
 搞定。发条私聊试试。
+
+## 🏛️ 官方QQBot模式（gfbot.py）
+
+不走 OneBot，直接对接 **QQ 开放平台官方机器人**（q.qq.com，官方审核通道）：
+
+- 🔐 `AppID` + `AppSecret` 鉴权，AccessToken 自动获取、提前 5 分钟自动续期
+- 🔌 直连官方 WS 网关 `api.sgroup.qq.com/websocket`，op10 hello / op2 identify / 心跳全自动
+- 💬 群聊 @机器人（`GROUP_AT_MESSAGE_CREATE`）+ 单聊（`C2C_MESSAGE_CREATE`）双支持
+- 📨 被动回复自动携带 `msg_id` + `msg_seq`，窗口与频控内不丢消息；消息 ID 自动去重防重复推送
+- 🧠 **检测到 `aimodel.cfg` 自动沿用**，无需重新配置模型
+- 🖥️ Computer Use 工具同款可用（use 文件夹沙箱、白名单命令、文件读写），官方模式下不支持@指定成员
+
+**运行：** 双击 `启动官方QQBot.bat`，按提示填 `AppID` / `AppSecret`（写入 `qqbot.cfg`，已 gitignore）。
+
+> 官方平台限制：群聊被动回复窗口 5 分钟 / 每条消息最多回 5 次；主动消息有配额频控。机器人需在开放平台配置 intents 并上线后才能收到群聊事件。
 
 ---
 
@@ -195,5 +210,4 @@ A: 把 `bot.py` 里群聊分支的 `if not (atme or trig): return` 去掉即可�
 A: 当前为整段回复。QQ 单条消息有长度限制，超长回复自动截断到 3000 字。
 
 ---
-
 

@@ -1,6 +1,7 @@
 # 含密钥的本地配置, 绝不入库
 aimodel.cfg
 onebot.cfg
+qqbot.cfg
 
 # 聊天记录
 chatlog.txt
