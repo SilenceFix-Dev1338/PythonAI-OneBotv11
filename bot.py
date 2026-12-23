@@ -1089,6 +1089,7 @@ def run_bridge(aicfg, obcfg):
     attempt = 0
     while True:
         RUNTIME['connected'] = False
+        RUNTIME['ws'] = None
         attempt += 1
         use_tls = False
         h = host.lower()
@@ -1105,6 +1106,7 @@ def run_bridge(aicfg, obcfg):
             time.sleep(5)
             continue
         attempt = 0
+        RUNTIME['ws'] = ws
         RUNTIME['connected'] = True
         out(u'')
         out(u'OneBotV11协议连接成功!')
@@ -1127,6 +1129,8 @@ def run_bridge(aicfg, obcfg):
             ws.close()
         except Exception:
             pass
+        RUNTIME['ws'] = None
+        RUNTIME['connected'] = False
         out(u'连接断开, 5秒后重连...')
         time.sleep(5)
 
