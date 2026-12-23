@@ -33,8 +33,8 @@
 
 | 协议端 | 说明 |
 |---|---|
-| [NapCatQQ](https://github.com/NapNeko/NapCatQQ) | 无头 QQ，推荐 |
-| [LLOneBot](https://github.com/LLOneBot/LLOneBot) | LiteLoaderQQNT 插件 |
+| [NapCatQQ](https://github.com/XingYunStar/NapCatQQ) | 无头 QQ，推荐 |
+| [OpenQQ](https://github.com/feijx3/OpenQQ) | OneBot V11 协议端 |
 | [Lagrange.OneBot](https://github.com/LagrangeDev/Lagrange.Core) | .NET 实现 |
 
 在协议端面板中**添加一个 WebSocket 服务端**（正向 WS），记住地址、端口和 Token。
