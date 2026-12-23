@@ -11,6 +11,14 @@ except ImportError:
 PY2 = sys.version_info[0] == 2
 PANEL_ADDR = ("127.0.0.1", 8765)
 
+def u(s):
+    if PY2 and isinstance(s, str) and not isinstance(s, unicode):
+        try:
+            return s.decode("utf-8")
+        except Exception:
+            return s.decode("gbk", "replace")
+    return s
+
 class PanelApp(object):
     def __init__(self, root):
         self.root = root
