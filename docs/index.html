@@ -63,6 +63,7 @@ li{margin:5px 0;color:#c9d1d9;}
   <a href="#chat">聊天规则</a>
   <a href="#cmds">斜杠命令</a>
   <a href="#cuse">Computer Use</a>
+  <a href="#sendpanel">发送窗口</a>
   <div class="group">参考</div>
   <a href="#cfg">配置文件</a>
   <a href="#linux">Linux 部署</a>
@@ -202,6 +203,16 @@ OneBotV11协议连接成功!</code></pre>
 <p><b>Windows:</b> <code>echo</code> <code>time</code> <code>date</code> <code>dir</code> <code>cd</code> <code>ver</code> <code>vol</code> <code>hostname</code> <code>type</code> <code>tree</code> <code>whoami</code> <code>tasklist</code> <code>systeminfo</code> <code>mkdir</code> <code>ipconfig</code> <code>ping</code> <code>nslookup</code> <code>findstr</code> <code>more</code></p>
 <p><b>Linux(自动映射):</b> <code>dir→ls</code> <code>type→cat</code> <code>ver→uname -r</code> <code>findstr→grep</code> <code>ipconfig→ip a</code> <code>tasklist→ps aux</code> <code>systeminfo→uname -a</code>,另有 <code>pwd</code> <code>uptime</code> <code>free</code> <code>df</code> <code>uname</code> <code>id</code> <code>wc</code> <code>head</code> <code>tail</code> <code>stat</code></p>
 <p>PowerShell 模式(<code>run_ps</code>)只放行只读白名单(<code>Get-Date</code> <code>Get-ChildItem</code> <code>Get-Content</code> <code>Get-Process</code> <code>ping</code> 等),Linux 需自行安装 pwsh,否则会提示改用 run_cmd。</p>
+
+<h2 id="sendpanel">独立发送窗口</h2>
+<p><code>panel.py</code> 是独立 GUI,和 cmd 分开运行。先启动 <code>bot.py</code>,再双击 <code>启动发送窗口.bat</code>(Linux: <code>./start_panel.sh</code>)。</p>
+<ul>
+<li>左侧实时聊天记录:收到的消息、回复、系统行</li>
+<li>右侧:私聊/群聊切换、目标 QQ/群号、发送按钮、运行时间、onebot 连接状态</li>
+<li>输入框:<b>Enter 发送</b>,<b>Ctrl+Enter 换行</b></li>
+<li>与 bot 共用 127.0.0.1:8765 控制端口;bot 未启动时会提示控制端口未连接</li>
+</ul>
+<div class="tip"><b>端口占用:</b> 8765 被占用时改 <code>bot.py</code> 里的 <code>PANEL_PORT</code> 和 <code>panel.py</code> 里的 <code>PANEL_ADDR</code> 保持一致即可。</div>
 
 <h2 id="cfg">配置文件</h2>
 <p>向导自动生成,可直接手改。<b>含密钥,已被 .gitignore 排除,别传网上。</b></p>

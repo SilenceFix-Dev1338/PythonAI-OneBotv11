@@ -76,6 +76,10 @@ def chat_log(kind, name, uid, text):
     line = '[%s] [%s] %s(%s): %s' % (time.strftime('%Y-%m-%d %H:%M:%S'), kind, name, uid, text.replace('\n', ' '))
     out('  << ' + line)
     try:
+        panel_line('  << ' + line)
+    except Exception:
+        pass
+    try:
         with _log_lock:
             if os.path.isfile(LOG_PATH) and os.path.getsize(LOG_PATH) > 5 * 1024 * 1024:
                 try:
@@ -364,6 +368,13 @@ def drop_history(key):
 
 def ob_call(ws, action, params):
     ws.send_text(json.dumps({'action': action, 'params': params, 'echo': uuid.uuid4().hex}))
+    try:
+        if action == 'send_private_msg':
+            panel_line('  >> [私聊 %s] %s' % (params.get('user_id'), str(params.get('message', '')).replace('\n', ' ')))
+        elif action == 'send_group_msg':
+            panel_line('  >> [群 %s] %s' % (params.get('group_id'), str(params.get('message', '')).replace('\n', ' ')))
+    except Exception:
+        pass
 
 # ---------------------------------------------------------------- computer use
 USE_DIR = [None]
@@ -886,7 +897,134 @@ def handle_event(ws, ev):
         out(u'  >> 回复群%s %s(%s): %s' % (gid, nick, uid, reply.replace('\n', ' ')[:120]))
         ob_call(ws, 'send_group_msg', {'group_id': gid, 'message': reply})
 
-RUNTIME = {'aicfg': None, 'evq': None, 'reader_alive': [False], 'ws': None}
+RUNTIME = {'aicfg': None, 'evq': None, 'reader_alive': [False], 'ws': None, 'connected': False, 'start_time': time.time()}
+
+# ---------------------------------------------------------------- panel bridge
+PANEL_PORT = 8765
+PANEL_CLIENTS = []
+PANEL_LOCK = threading.Lock()
+CHAT_RING = []
+
+def _panel_send(sock, obj):
+    try:
+        sock.sendall((json.dumps(obj) + '\n').encode('utf-8'))
+    except Exception:
+        pass
+
+def panel_broadcast(obj):
+    data = (json.dumps(obj) + '\n').encode('utf-8')
+    with PANEL_LOCK:
+        clients = list(PANEL_CLIENTS)
+    dead = []
+    for c in clients:
+        try:
+            c.sendall(data)
+        except Exception:
+            dead.append(c)
+    if dead:
+        with PANEL_LOCK:
+            for c in dead:
+                if c in PANEL_CLIENTS:
+                    PANEL_CLIENTS.remove(c)
+        for c in dead:
+            try:
+                c.close()
+            except Exception:
+                pass
+
+def panel_line(line):
+    CHAT_RING.append(line)
+    while len(CHAT_RING) > 400:
+        CHAT_RING.pop(0)
+    panel_broadcast({'type': 'line', 'line': line})
+
+def panel_handle_cmd(conn, obj):
+    cmd = obj.get('cmd')
+    if cmd != 'send':
+        return
+    tt = obj.get('target_type', 'private')
+    tid = str(obj.get('target_id', '')).strip()
+    text = obj.get('text', '')
+    ws = RUNTIME.get('ws')
+    if not text.strip():
+        _panel_send(conn, {'type': 'result', 'ok': False, 'msg': '消息为空'})
+        return
+    if not RUNTIME.get('connected') or ws is None:
+        _panel_send(conn, {'type': 'result', 'ok': False, 'msg': 'OneBot未连接'})
+        return
+    if not tid:
+        _panel_send(conn, {'type': 'result', 'ok': False, 'msg': '目标QQ/群号为空'})
+        return
+    try:
+        if tt == 'group':
+            ob_call(ws, 'send_group_msg', {'group_id': int(tid) if tid.isdigit() else tid, 'message': text})
+        else:
+            ob_call(ws, 'send_private_msg', {'user_id': int(tid) if tid.isdigit() else tid, 'message': text})
+        _panel_send(conn, {'type': 'result', 'ok': True, 'msg': '已发送'})
+    except Exception as e:
+        _panel_send(conn, {'type': 'result', 'ok': False, 'msg': '发送失败: ' + str(e)[:120]})
+
+def panel_client_loop(conn):
+    try:
+        _panel_send(conn, {'type': 'history', 'lines': CHAT_RING[-300:]})
+        buf = b''
+        while True:
+            chunk = conn.recv(4096)
+            if not chunk:
+                break
+            buf += chunk
+            while b'\n' in buf:
+                line, buf = buf.split(b'\n', 1)
+                if not line.strip():
+                    continue
+                try:
+                    obj = json.loads(line.decode('utf-8', 'replace'))
+                except Exception:
+                    continue
+                try:
+                    panel_handle_cmd(conn, obj)
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    finally:
+        with PANEL_LOCK:
+            if conn in PANEL_CLIENTS:
+                PANEL_CLIENTS.remove(conn)
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+def panel_status_loop():
+    while True:
+        panel_broadcast({'type': 'status', 'connected': bool(RUNTIME.get('connected')),
+                         'uptime': int(time.time() - RUNTIME.get('start_time', time.time()))})
+        time.sleep(1)
+
+def start_panel_server():
+    try:
+        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        srv.bind(('127.0.0.1', PANEL_PORT))
+        srv.listen(4)
+    except Exception as e:
+        out(u'[panel] 控制端口 %d 绑定失败(可能已被占用): %s' % (PANEL_PORT, str(e)[:100]))
+        return
+    out(u'[panel] 发送窗口控制端口已启动: 127.0.0.1:%d' % PANEL_PORT)
+    t = threading.Thread(target=panel_status_loop)
+    t.daemon = True
+    t.start()
+    while True:
+        try:
+            conn, addr = srv.accept()
+            with PANEL_LOCK:
+                PANEL_CLIENTS.append(conn)
+            th = threading.Thread(target=panel_client_loop, args=(conn,))
+            th.daemon = True
+            th.start()
+        except Exception:
+            time.sleep(1)
 
 def reader_thread(ws):
     try:
@@ -933,6 +1071,7 @@ def run_bridge(aicfg, obcfg):
     RUNTIME['evq'] = Queue(maxsize=500)
     attempt = 0
     while True:
+        RUNTIME['connected'] = False
         attempt += 1
         use_tls = False
         h = host.lower()
@@ -949,6 +1088,7 @@ def run_bridge(aicfg, obcfg):
             time.sleep(5)
             continue
         attempt = 0
+        RUNTIME['connected'] = True
         out(u'')
         out(u'OneBotV11协议连接成功!')
         out(u'等待QQ消息... (私聊直接回复; 群聊需@我或以 "ai " 开头)')
@@ -983,6 +1123,7 @@ def main():
         os.makedirs(up)
     USE_DIR[0] = os.path.realpath(use)
     out(u'[computer use] 工作区: %s' % USE_DIR[0])
+    threading.Thread(target=start_panel_server, daemon=True).start()
     ai_path = os.path.join(here, 'aimodel.cfg')
     ob_path = os.path.join(here, 'onebot.cfg')
     out(u'==============================================')
