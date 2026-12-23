@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QQ AI Bot · 使用手册</title>
+<style>
+:root{--bg:#0d1117;--panel:#161b22;--line:#21262d;--fg:#e6edf3;--dim:#8b949e;--acc:#58a6ff;--grn:#3fb950;--yel:#d29922;--red:#f85149;}
+*{margin:0;padding:0;box-sizing:border-box;}
+html{scroll-behavior:smooth;scroll-padding-top:20px;}
+body{background:var(--bg);color:var(--fg);font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;line-height:1.75;}
+a{color:var(--acc);text-decoration:none;}
+a:hover{text-decoration:underline;}
+code{background:#1c2128;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-family:Consolas,"Courier New",monospace;font-size:.9em;color:#79c0ff;}
+pre{background:#0a0d12;border:1px solid var(--line);border-radius:10px;padding:16px 18px;overflow-x:auto;margin:14px 0;font-size:13.5px;line-height:1.6;}
+pre code{background:none;border:none;color:#a5d6ff;padding:0;}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:14px;}
+th,td{border:1px solid var(--line);padding:8px 12px;text-align:left;}
+th{background:var(--panel);color:var(--acc);}
+tr:nth-child(even) td{background:#11161d;}
+.layout{display:flex;max-width:1200px;margin:0 auto;}
+nav{width:250px;flex-shrink:0;position:sticky;top:0;height:100vh;overflow-y:auto;padding:28px 18px;border-right:1px solid var(--line);}
+nav .logo{font-weight:700;font-size:17px;margin-bottom:4px;}
+nav .sub{color:var(--dim);font-size:12px;margin-bottom:22px;}
+nav a{display:block;color:var(--dim);padding:6px 10px;border-radius:8px;font-size:13.5px;margin:1px 0;}
+nav a:hover{background:var(--panel);color:var(--fg);text-decoration:none;}
+nav a.active{background:#1c2a3a;color:var(--acc);}
+nav .group{color:var(--fg);font-size:12px;text-transform:uppercase;letter-spacing:.08em;margin:18px 0 6px 10px;opacity:.7;}
+main{flex:1;padding:40px 44px 100px;min-width:0;max-width:860px;}
+h1{font-size:30px;margin-bottom:6px;}
+h1 .v{color:var(--grn);font-size:14px;vertical-align:middle;margin-left:10px;background:#12261e;border:1px solid #1f4230;border-radius:20px;padding:2px 12px;}
+h2{font-size:22px;margin:46px 0 14px;padding-bottom:8px;border-bottom:1px solid var(--line);color:var(--acc);}
+h3{font-size:16px;margin:26px 0 10px;color:#c9d1d9;}
+p{margin:10px 0;color:#c9d1d9;}
+ul,ol{margin:10px 0 10px 24px;}
+li{margin:5px 0;color:#c9d1d9;}
+.tip{border-left:3px solid var(--grn);background:#0f1a14;padding:10px 16px;border-radius:0 8px 8px 0;margin:14px 0;font-size:14px;}
+.warn{border-left:3px solid var(--yel);background:#1a1509;padding:10px 16px;border-radius:0 8px 8px 0;margin:14px 0;font-size:14px;}
+.bad{border-left:3px solid var(--red);background:#1a0e0e;padding:10px 16px;border-radius:0 8px 8px 0;margin:14px 0;font-size:14px;}
+.bad b{color:var(--red);}
+.tip b{color:var(--grn);}
+.warn b{color:var(--yel);}
+.badges{margin:12px 0 26px;}
+.badges span{display:inline-block;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:2px 14px;font-size:12px;color:var(--dim);margin:3px 6px 3px 0;}
+.badges b{color:var(--grn);}
+@media(max-width:860px){nav{display:none;}main{padding:24px 20px 80px;}}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav id="nav">
+  <div class="logo">🤖 QQ AI Bot</div>
+  <div class="sub">使用手册 · Wiki</div>
+  <div class="group">入门</div>
+  <a href="#intro">简介</a>
+  <a href="#features">特性</a>
+  <a href="#quick">快速开始</a>
+  <div class="group">两种模式</div>
+  <a href="#onebot">OneBot 模式</a>
+  <a href="#gfbot">官方QQBot 模式</a>
+  <a href="#compare">模式对比</a>
+  <div class="group">功能</div>
+  <a href="#chat">聊天规则</a>
+  <a href="#cmds">斜杠命令</a>
+  <a href="#cuse">Computer Use</a>
+  <div class="group">参考</div>
+  <a href="#cfg">配置文件</a>
+  <a href="#linux">Linux 部署</a>
+  <a href="#faq">FAQ</a>
+  <a href="#trouble">故障排查</a>
+</nav>
+<main>
+<h1>QQ AI Bot <span class="v">v1.0</span></h1>
+<div class="badges"><span>Python <b>2.7 / 3.4+</b></span><span>依赖 <b>零</b></span><span>内存 <b>~40MB</b></span><span>Windows Server 2012R2+</span><span>Ubuntu 20+ / Debian 11+ / CentOS 7+</span></div>
+
+<h2 id="intro">简介</h2>
+<p>把大模型装进 QQ 的两个程序:<code>bot.py</code> 走 <b>OneBot V11</b> 协议(接 NapCatQQ 等协议端),<code>gfbot.py</code> 直连 <b>QQ 开放平台官方机器人</b>。纯标准库实现——WebSocket 握手、RFC6455 分帧、心跳重连全部手写,<b>一个 pip 包都不用装</b>。</p>
+<div class="tip"><b>什么时候选哪个?</b> 想要功能全(读群成员、@指定人、收文件分析)→ OneBot 模式;想要官方正规军(开放平台审核上架、不会被风控)→ 官方模式。两个可以同时跑,互不干扰。</div>
+
+<h2 id="features">特性</h2>
+<ul>
+<li>🔌 OneBot V11 正向 WS,手写协议实现,零第三方库</li>
+<li>🏛️ QQ 开放平台官方网关直连,AccessToken 自动续期</li>
+<li>🧠 DeepSeek / GLM / Qwen / 任意 OpenAI 兼容 API,填 Token 自动拉模型列表</li>
+<li>🧙 交互式向导,配置落盘,重启沿用;官方模式自动复用 <code>aimodel.cfg</code></li>
+<li>⌨️ <code>/help</code> <code>/new</code> <code>/ping</code> 命令,无需 @ 触发</li>
+<li>🖥️ Computer Use:use 文件夹沙箱内执行命令、读写文件</li>
+<li>🔁 断线 5 秒重连 + 心跳保活</li>
+<li>📝 聊天记录落盘 chatlog.txt,满 5MB 自动轮转</li>
+</ul>
+
+<h2 id="quick">快速开始</h2>
+<h3>1. 下载</h3>
+<p>Clone 或下载本仓库,进入目录:</p>
+<pre><code>git clone https://github.com/SilenceFix-Dev1338/PythonAI-OneBotv11.git
+cd PythonAI-OneBotv11</code></pre>
+<h3>2. 准备一个模型 API Key</h3>
+<p>任选其一:<a href="https://platform.deepseek.com">DeepSeek 开放平台</a> · <a href="https://open.bigmodel.cn">智谱 GLM</a> · <a href="https://dashscope.console.aliyun.com">阿里云百炼(Qwen)</a> · 或任意 OpenAI 兼容接口</p>
+<h3>3. 启动</h3>
+<table>
+<tr><th>平台</th><th>OneBot 模式</th><th>官方模式</th></tr>
+<tr><td>Windows</td><td>双击 <code>启动OneBot.bat</code></td><td>双击 <code>启动官方QQBot.bat</code></td></tr>
+<tr><td>Linux</td><td><code>./start_onebot.sh</code></td><td><code>./start_qqbot.sh</code></td></tr>
+</table>
+<p>向导会依次问:模型服务商 → API Token → 自动拉取模型列表选一个 → 连接方式。全部落盘,下次启动直接沿用。</p>
+
+<h2 id="onebot">OneBot 模式</h2>
+<h3>协议端准备</h3>
+<table>
+<tr><th>协议端</th><th>说明</th></tr>
+<tr><td><a href="https://github.com/XingYunStar/NapCatQQ">NapCatQQ</a></td><td>无头 QQ</td></tr>
+<tr><td><a href="https://github.com/feijx3/OpenQQ">OpenQQ</a></td><td>有头 QQ,推荐</td></tr>
+<tr><td><a href="https://github.com/LagrangeDev/Lagrange.Core">Lagrange.OneBot</a></td><td>.NET 实现</td></tr>
+</table>
+<div class="tip"><b>关键一步:</b> 在协议端面板里添加一个 <b>WebSocket 服务端(正向 WS)</b>,记下地址/端口/Token——本程序是 WS 客户端,连的是它。</div>
+<h3>向导流程</h3>
+<pre><code>请选择你要接入的大模型:
+  1. DeepSeek   2. GLM   3. Qwen   4. 自定义
+输入选项(1-4): 1
+请输入 API Token/Key(获取可用模型的前提): sk-xxx
+正在获取可用模型列表...
+可用模型(3个),输入序号选择:
+  1. deepseek-chat  ...
+AIModel已写入到aimodel.cfg
+请连接ws {需在面板上添加ws协议服务端} 按回车下一步
+Host: 127.0.0.1
+Port: 3001
+Token [tip:面板设置Token] (可留空直接回车): xxx
+OneBot配置已保存到onebot.cfg
+
+OneBotV11协议连接成功!</code></pre>
+<div class="warn"><b>Token 说明:</b> 模型 API 的 Token 必填(拉模型列表的前提);协议端 WS 的 Token 如果面板没设,直接回车跳过。</div>
+
+<h2 id="gfbot">官方QQBot 模式</h2>
+<p><code>gfbot.py</code> 对接 <a href="https://q.qq.com">QQ 开放平台</a>(官方审核通道,不走 OneBot):</p>
+<ol>
+<li>在开放平台创建机器人,拿到 <code>AppID</code> 和 <code>AppSecret</code></li>
+<li>在平台后台配置好机器人 intents(群聊事件需要 <code>GROUP_AND_C2C_EVENT</code>)并发布上线</li>
+<li>运行 <code>gfbot.py</code>:检测到 <code>aimodel.cfg</code> 自动沿用,只需补填 AppID/Secret(写入 <code>qqbot.cfg</code>)</li>
+</ol>
+<p>技术细节:WS 网关 <code>api.sgroup.qq.com/websocket</code>,op10 hello → op2 identify → 心跳;回复走 REST <code>/v2/groups/{openid}/messages</code>,自动带 <code>msg_id</code>+<code>msg_seq</code> 被动回复,消息 ID 去重防平台重复推送;AccessToken 提前 5 分钟自动续期。</p>
+<div class="bad"><b>平台限制:</b> 群聊被动回复窗口 5 分钟/每条消息最多回 5 次;主动消息有配额频控;不支持 @指定成员(平台没开放 API,机器人会说明);消息内容经腾讯审核。</div>
+
+<h2 id="compare">模式对比</h2>
+<table>
+<tr><th>能力</th><th>OneBot (bot.py)</th><th>官方 (gfbot.py)</th></tr>
+<tr><td>私聊对话</td><td>✅</td><td>✅</td></tr>
+<tr><td>群聊对话</td><td>✅ @机器人 或 <code>ai </code> 前缀</td><td>✅ 仅 @机器人</td></tr>
+<tr><td>@指定成员</td><td>✅ AI 可调用</td><td>❌ 平台无 API</td></tr>
+<tr><td>接收文件分析</td><td>✅ 群文件+私聊文件</td><td>⚠️ 仅单聊附件</td></tr>
+<tr><td>Computer Use</td><td>✅</td><td>✅</td></tr>
+<tr><td>命令 /help 等</td><td>✅</td><td>✅</td></tr>
+<tr><td>风控风险</td><td>协议端自身承担</td><td>官方通道,最稳</td></tr>
+</table>
+
+<h2 id="chat">聊天规则</h2>
+<table>
+<tr><th>场景</th><th>触发方式</th></tr>
+<tr><td>OneBot 私聊</td><td>直接发,每条都回</td></tr>
+<tr><td>OneBot 群聊</td><td><b>@机器人</b> 或消息以 <code>ai </code> 开头</td></tr>
+<tr><td>命令</td><td><code>/</code> 开头,无需 @</td></tr>
+<tr><td>官方群聊</td><td>@机器人</td></tr>
+<tr><td>官方单聊</td><td>直接发</td></tr>
+</table>
+<p>每个会话(群/私聊)独立记忆最近 20 轮对话,超长自动裁剪。用 <code>/new</code> 手动清空。</p>
+
+<h2 id="cmds">斜杠命令</h2>
+<pre><code>---Python AI Menu---
+/help 获取帮助
+/new 新对话
+/ping 检查连接模型延迟
+--------------------</code></pre>
+<table>
+<tr><th>命令</th><th>功能</th><th>隐藏别名</th></tr>
+<tr><td><code>/help</code></td><td>输出菜单</td><td><code>/</code> <code>/?</code> <code>/menu</code> <code>help</code> <code>menu</code></td></tr>
+<tr><td><code>/new</code></td><td>清空当前会话 AI 记忆</td><td>—</td></tr>
+<tr><td><code>/ping</code></td><td>实测模型 API 延迟</td><td>—</td></tr>
+</table>
+<p>命令以 <code>/</code> 开头即触发,<b>私聊群聊均无需 @</b>。中文触发词已按需移除,不会和你的其他插件抢词。</p>
+
+<h2 id="cuse">Computer Use</h2>
+<p>启动后自动创建 <code>use/</code> 文件夹——这是机器人<b>唯一的操作边界</b>。直接说人话使唤:</p>
+<table>
+<tr><th>你说</th><th>它做</th></tr>
+<tr><td>“@一下群主”</td><td>找群主 → @群主 → 附注“(是这个人叫我at的，可不是我自己at的)”并@你</td></tr>
+<tr><td>“写个 a.txt 内容是 hello”</td><td>在 use/ 内创建文件</td></tr>
+<tr><td>“运行 echo hi”</td><td>执行白名单命令并回传输出</td></tr>
+<tr><td>群里甩个 .py / .txt</td><td>自动拉内容,<b>只分析不运行</b></td></tr>
+</table>
+<h3>安全围栏(硬编码拦截,不靠模型自觉)</h3>
+<div class="bad"><b>永远禁止:</b> 删除类命令(rm/del/format/rd) · 运行任何代码文件(.py/.exe/.bat 只能读) · 下载类(irm/iwr/curl/wget) · 套娃(管道|、链&amp;、重定向&gt;、变量%、$()) · 路径穿越(..) · 绝对路径 · 越出 use/ 文件夹</div>
+<h3>命令白名单</h3>
+<p><b>Windows:</b> <code>echo</code> <code>time</code> <code>date</code> <code>dir</code> <code>cd</code> <code>ver</code> <code>vol</code> <code>hostname</code> <code>type</code> <code>tree</code> <code>whoami</code> <code>tasklist</code> <code>systeminfo</code> <code>mkdir</code> <code>ipconfig</code> <code>ping</code> <code>nslookup</code> <code>findstr</code> <code>more</code></p>
+<p><b>Linux(自动映射):</b> <code>dir→ls</code> <code>type→cat</code> <code>ver→uname -r</code> <code>findstr→grep</code> <code>ipconfig→ip a</code> <code>tasklist→ps aux</code> <code>systeminfo→uname -a</code>,另有 <code>pwd</code> <code>uptime</code> <code>free</code> <code>df</code> <code>uname</code> <code>id</code> <code>wc</code> <code>head</code> <code>tail</code> <code>stat</code></p>
+<p>PowerShell 模式(<code>run_ps</code>)只放行只读白名单(<code>Get-Date</code> <code>Get-ChildItem</code> <code>Get-Content</code> <code>Get-Process</code> <code>ping</code> 等),Linux 需自行安装 pwsh,否则会提示改用 run_cmd。</p>
+
+<h2 id="cfg">配置文件</h2>
+<p>向导自动生成,可直接手改。<b>含密钥,已被 .gitignore 排除,别传网上。</b></p>
+<h3>aimodel.cfg(两种模式共用)</h3>
+<pre><code>api_key=sk-xxxxxxxx
+base_url=https://api.deepseek.com/v1
+model=deepseek-chat
+provider=DeepSeek</code></pre>
+<h3>onebot.cfg(仅 bot.py)</h3>
+<pre><code>host=127.0.0.1
+port=3001
+token=your-token</code></pre>
+<h3>qqbot.cfg(仅 gfbot.py)</h3>
+<pre><code>app_id=102012345
+app_secret=xxxxxxxx</code></pre>
+<p><code>chatlog.txt</code>:聊天记录(UTF-8),满 5MB 自动轮转为 <code>.old</code>。</p>
+
+<h2 id="linux">Linux 部署</h2>
+<pre><code># Ubuntu 20+ / Debian 11+
+sudo apt install python3
+# CentOS 7+
+sudo yum install python3
+
+chmod +x start_onebot.sh start_qqbot.sh
+./start_onebot.sh    # 或 start_qqbot.sh</code></pre>
+<div class="tip"><b>后台常驻:</b> 用 <code>nohup ./start_onebot.sh &amp;</code> 或写个 systemd 服务。<code>Use=</code> 目录、日志都在程序目录下生成。</div>
+
+<h2 id="faq">FAQ</h2>
+<p><b>Q: WS 连不上?</b><br>A: 面板必须添加 <b>WebSocket 服务端(正向WS)</b> 不是客户端;Host/Port 填面板显示的;Token 留空回车通常也行。</p>
+<p><b>Q: 官方模式收不到群消息?</b><br>A: 开放平台后台 intents 要勾 <code>GROUP_AND_C2C_EVENT</code>,机器人要发布上线,群主需在群设置里添加机器人。</p>
+<p><b>Q: 群聊机器人不回话?</b><br>A: OneBot 模式需要 @机器人 或 <code>ai </code> 前缀;命令类 <code>/</code> 开头不用 @。</p>
+<p><b>Q: 想让群聊每条都回?</b><br>A: 改 <code>bot.py</code> 群聊分支,去掉 <code>if not (atme or trig): return</code>。注意 token 消耗和风控。</p>
+<p><b>Q: 模型列表拉不到?</b><br>A: Token 填对了吗?GLM/Qwen 部分 key 不支持 /models 端点——向导会自动回退为手填模型名。</p>
+<p><b>Q: 记忆上限?</b><br>A: 每会话 20 轮,自动裁剪;<code>/new</code> 立即清空。</p>
+
+<h2 id="trouble">故障排查</h2>
+<table>
+<tr><th>现象</th><th>排查</th></tr>
+<tr><td>连接失败循环重试</td><td>面板 WS 服务端没开 / Host端口错 / 防火墙</td></tr>
+<tr><td>AI调用失败</td><td>模型 API Key 错 / 余额不足 / <code>/ping</code> 看延迟</td></tr>
+<tr><td>命令被拒绝</td><td>安全围栏生效,见白名单;需要新命令改 <code>CMD_ALLOW</code></td></tr>
+<tr><td>官方模式 401</td><td>AppID/Secret 错;AccessToken 过期会自动续,无需手动</td></tr>
+<tr><td>中文乱码(Windows)</td><td>用 <code>启动.bat</code> 自带 chcp 65001;或换 Windows Terminal</td></tr>
+</table>
+
+<p style="margin-top:60px;color:var(--dim);font-size:13px;">QQ AI Bot · 零依赖 · 单文件 · <a href="https://github.com/SilenceFix-Dev1338/PythonAI-OneBotv11">GitHub 仓库</a></p>
+</main>
+</div>
+<script>
+const links = document.querySelectorAll("nav a");
+const secs = [...links].map(a => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+window.addEventListener("scroll", () => {
+  let cur = secs[0];
+  for (const s of secs) { if (window.scrollY + 120 >= s.offsetTop) cur = s; }
+  links.forEach(a => a.classList.toggle("active", cur && a.getAttribute("href") === "#" + cur.id));
+});
+</script>
+</body>
+</html>
