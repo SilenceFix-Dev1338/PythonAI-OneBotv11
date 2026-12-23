@@ -41,7 +41,7 @@
 
 ### 2. 运行（OneBot 协议端模式）
 
-双击 `启动.bat`（或手动执行 `python bot.py`），跟随向导：
+双击 `启动OneBot.bat`（或手动执行 `python bot.py`），跟随向导：
 
 ```
 请选择你要接入的大模型:
@@ -82,7 +82,7 @@ OneBotV11协议连接成功!
 - 🧠 **检测到 `aimodel.cfg` 自动沿用**，无需重新配置模型
 - 🖥️ Computer Use 工具同款可用（use 文件夹沙箱、白名单命令、文件读写），官方模式下不支持@指定成员
 
-**运行：** 双击 `启动官方QQBot.bat`，按提示填 `AppID` / `AppSecret`（写入 `qqbot.cfg`，已 gitignore）。
+**运行：** Windows 双击 `启动官方QQBot.bat`；Linux 执行 `./start_qqbot.sh`。按提示填 `AppID` / `AppSecret`（写入 `qqbot.cfg`，已 gitignore）。
 
 > 官方平台限制：群聊被动回复窗口 5 分钟 / 每条消息最多回 5 次；主动消息有配额频控。机器人需在开放平台配置 intents 并上线后才能收到群聊事件。
 
@@ -157,7 +157,8 @@ token=your-token
 ## 📦 环境要求
 
 - Python **2.7** 或 **3.4 及以上**（纯标准库，无需 `pip install` 任何东西）
-- Windows / Linux 均可（Windows Server 2012 R2+ 实测适配）
+- **Windows**：Server 2012 R2+（双击 `启动OneBot.bat` / `启动官方QQBot.bat`）
+- **Linux**：Ubuntu 20+ / Debian 11+ / CentOS 7+（`./start_onebot.sh` / `./start_qqbot.sh`）
 - 一个跑着 OneBot V11 正向 WS 的 QQ 协议端
 - 一个大模型 API Key
 
@@ -193,6 +194,8 @@ token=your-token
 
 命令白名单（cmd）：`echo` `time` `date` `dir` `cd` `ver` `vol` `hostname` `type` `tree` `whoami` `tasklist` `systeminfo` `mkdir` `ipconfig` `ping` `nslookup` `findstr` `more`
 
+Linux 下自动映射到等价命令：`dir→ls` `type→cat` `ver→uname -r` `findstr→grep` `ipconfig→ip a` `tasklist→ps aux` `systeminfo→uname -a`，白名单同步切换为 Linux 版（`ls` `cat` `pwd` `uptime` `free` `df` `uname` `id` 等），绝对路径参数与 `$()` 命令替换一律拒绝。
+
 ---
 
 ## ❓ FAQ
@@ -210,4 +213,3 @@ A: 把 `bot.py` 里群聊分支的 `if not (atme or trig): return` 去掉即可�
 A: 当前为整段回复。QQ 单条消息有长度限制，超长回复自动截断到 3000 字。
 
 ---
-

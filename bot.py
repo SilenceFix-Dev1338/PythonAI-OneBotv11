@@ -374,9 +374,11 @@ TEXT_EXT = {'.py', '.txt', '.md', '.json', '.ini', '.cfg', '.csv', '.log', '.htm
 BIN_EXT = {'.exe', '.dll', '.zip', '.rar', '.7z', '.tar', '.gz', '.msi', '.apk', '.jar', '.bin', '.so', '.sys', '.iso', '.img', '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.png', '.jpg', '.jpeg', '.gif', '.mp3', '.mp4'}
 
 CMD_ALLOW = {'echo', 'time', 'date', 'dir', 'cd', 'ver', 'vol', 'hostname', 'type', 'tree', 'whoami', 'tasklist', 'systeminfo', 'mkdir', 'md', 'ipconfig', 'ping', 'nslookup', 'findstr', 'more'}
+LINUX_CMD_ALLOW = {'echo', 'time', 'date', 'cd', 'pwd', 'ls', 'hostname', 'tree', 'whoami', 'uptime', 'free', 'df', 'uname', 'id', 'cat', 'mkdir', 'ping', 'nslookup', 'grep', 'wc', 'head', 'tail', 'stat', 'ip'}
+CMD_TRANSLATE = {'dir': 'ls', 'type': 'cat', 'ver': 'uname -r', 'findstr': 'grep', 'ipconfig': 'ip a', 'md': 'mkdir', 'vol': 'df .', 'tasklist': 'ps aux', 'systeminfo': 'uname -a', 'more': 'head -50'}
 PS_ALLOW = {'get-date', 'get-childitem', 'get-content', 'get-process', 'get-location', 'write-output', 'test-path', 'measure-object', 'select-string', 'sort-object', 'ping', 'get-help', 'get-item'}
 
-DANGER_TOKENS = ['rm', 'del', 'erase', 'rmdir', 'rd', 'format', 'shutdown', 'logoff', 'restart', 'taskkill', 'tskill', 'reg', 'schtasks', 'wmic', 'attrib', 'cipher', 'diskpart', 'bcdedit', 'vssadmin', 'defrag', 'mshta', 'rundll32', 'regsvr32', 'python', 'py', 'java', 'javac', 'node', 'npm', 'pip', 'git', 'curl', 'wget', 'irm', 'iwr', 'iex', 'invoke-', 'download', 'upload', 'bitsadmin', 'certutil', 'msiexec', 'scp', 'ssh', 'ftp', 'ncat', 'telnet', 'tftp', 'start', 'call', 'cmd', 'powershell', 'pwsh', 'wscript', 'cscript', 'forfiles', 'makecab', 'expand', 'set-executionpolicy', 'executionpolicy', 'new-object', 'add-type', 'net.webclient', 'http', 'https', 'www.', '.exe', '.bat', '.cmd', '.ps1', '.vbs', '.psm1', '.sh', '.py', '.js', '.jar', '.msi', '.apk', '&&', '||', '|', '&', '>', '<', '^', ';', '`', '%', '..']
+DANGER_TOKENS = ['rm', 'del', 'erase', 'rmdir', 'rd', 'format', 'shutdown', 'logoff', 'restart', 'taskkill', 'tskill', 'reg', 'schtasks', 'wmic', 'attrib', 'cipher', 'diskpart', 'bcdedit', 'vssadmin', 'defrag', 'mshta', 'rundll32', 'regsvr32', 'python', 'py', 'java', 'javac', 'node', 'npm', 'pip', 'git', 'curl', 'wget', 'irm', 'iwr', 'iex', 'invoke-', 'download', 'upload', 'bitsadmin', 'certutil', 'msiexec', 'scp', 'ssh', 'ftp', 'ncat', 'telnet', 'tftp', 'start', 'call', 'cmd', 'powershell', 'pwsh', 'wscript', 'cscript', 'forfiles', 'makecab', 'expand', 'set-executionpolicy', 'executionpolicy', 'new-object', 'add-type', 'net.webclient', 'http', 'https', 'www.', '.exe', '.bat', '.cmd', '.ps1', '.vbs', '.psm1', '.sh', '.py', '.js', '.jar', '.msi', '.apk', '&&', '||', '|', '&', '>', '<', '^', ';', '`', '%', '$', '..']
 
 def _resolve_echo(ev):
     echo = ev.get('echo')
@@ -438,7 +440,8 @@ def guard_command(cmd, mode):
         raise ValueError('禁止绝对路径/UNC')
     if mode == 'cmd':
         first = cmd.strip().split(' ', 1)[0].strip('"').lower()
-        if first not in CMD_ALLOW:
+        allowed = CMD_ALLOW if _is_win() else LINUX_CMD_ALLOW
+        if first not in allowed:
             raise ValueError('命令不在白名单: ' + first)
     else:
         first = cmd.strip().split(' ', 1)[0].strip('"').lower()
@@ -447,12 +450,41 @@ def guard_command(cmd, mode):
     return cmd
 
 
+def _is_win():
+    return os.name == 'nt'
+
+def _translate_linux(cmd):
+    parts = cmd.split(' ', 1)
+    head = parts[0].strip('"').lower()
+    if head in CMD_TRANSLATE:
+        rest = parts[1] if len(parts) > 1 else ''
+        return (CMD_TRANSLATE[head] + (' ' + rest if rest else '')).strip()
+    return cmd
+
 def run_shell(cmd, mode, timeout=15):
+    if not _is_win() and mode == 'cmd':
+        cmd = _translate_linux(cmd)
     cmd = guard_command(cmd, mode)
-    if mode == 'cmd':
-        exe = ['cmd', '/c'] + cmd.split(' ')
+    if _is_win():
+        if mode == 'cmd':
+            exe = ['cmd', '/c'] + cmd.split(' ')
+        else:
+            exe = ['powershell', '-NoProfile', '-NonInteractive', '-Command', cmd]
     else:
-        exe = ['powershell', '-NoProfile', '-NonInteractive', '-Command', cmd]
+        if mode == 'ps':
+            try:
+                import shutil
+            except Exception:
+                shutil = None
+            if shutil is None or not shutil.which('pwsh'):
+                return u'错误: 当前系统没有安装 PowerShell (pwsh), 请使用 run_cmd 或安装 pwsh'
+            exe = ['pwsh', '-NoProfile', '-NonInteractive', '-Command', cmd]
+        else:
+            toks = cmd.split(' ')
+            for tk in toks[1:]:
+                if tk.startswith('/'):
+                    raise ValueError('Linux下禁止绝对路径参数: ' + tk)
+            exe = ['/bin/sh', '-c', cmd]
     try:
         p = subprocess.Popen(exe, cwd=USE_DIR[0], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              stdin=subprocess.PIPE, shell=False)
