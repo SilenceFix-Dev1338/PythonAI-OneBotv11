@@ -15,3 +15,7 @@ __pycache__/
 # 绯荤粺
 Thumbs.db
 desktop.ini
+# 本地服务端/测试残留, 不入库
+server/
+*.exe
+
